@@ -32,6 +32,17 @@ class LicenseSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def validate_license_no(self, value):
+        qs = License.objects.filter(license_no=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            existing = qs.first()
+            raise serializers.ValidationError(
+                f'证照编号已存在，所属证照：「{existing.name}」（{existing.get_license_type_display()}）'
+            )
+        return value
+
 
 class BorrowRecordSerializer(serializers.ModelSerializer):
     license_name = serializers.CharField(source="license.name", read_only=True)

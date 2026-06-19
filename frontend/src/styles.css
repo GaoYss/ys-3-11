@@ -501,6 +501,76 @@ textarea:focus {
   }
 }
 
+.field-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.field-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 2px;
+}
+
+.field-hint.checking {
+  color: #64748b;
+}
+
+.field-hint.error {
+  color: #b91c1c;
+}
+
+.field-hint.success {
+  color: #166534;
+}
+
+.field.has-error input,
+.field.has-error select,
+.field.has-error textarea {
+  border-color: #dc2626;
+  background: #fef2f2;
+}
+
+.field.has-error input:focus,
+.field.has-error select:focus,
+.field.has-error textarea:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 12%);
+}
+
+.panel-title .icon-button {
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+}
+
+.table-row.editing {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.row-actions .icon-button {
+  width: 32px;
+  height: 32px;
+}
+
+.primary-button:disabled {
+  background: #93c5fd;
+  cursor: not-allowed;
+}
+
+.license-row {
+  grid-template-columns: minmax(150px, 1.5fr) minmax(90px, 0.8fr) minmax(95px, 0.8fr) minmax(90px, 0.7fr) minmax(70px, 0.5fr);
+}
+
 @media (max-width: 720px) {
   .main-content {
     padding: 18px;

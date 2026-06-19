@@ -24,6 +24,11 @@ export const api = {
   listLicenses: (params = {}) => request(`/licenses/?${new URLSearchParams(params)}`),
   createLicense: (data) => request('/licenses/', { method: 'POST', body: JSON.stringify(data) }),
   updateLicense: (id, data) => request(`/licenses/${id}/`, { method: 'PUT', body: JSON.stringify(data) }),
+  checkLicenseNo: (licenseNo, excludeId) => {
+    const params = new URLSearchParams({ license_no: licenseNo })
+    if (excludeId) params.append('exclude_id', excludeId)
+    return request(`/check-license-no/?${params}`)
+  },
   listBorrowRecords: (params = {}) => request(`/borrow-records/?${new URLSearchParams(params)}`),
   createBorrowRecord: (data) => request('/borrow-records/', { method: 'POST', body: JSON.stringify(data) }),
   updateBorrowRecord: (id, data) => request(`/borrow-records/${id}/`, { method: 'PUT', body: JSON.stringify(data) }),

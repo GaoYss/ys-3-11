@@ -71,3 +71,31 @@ def stats_view(_request):
             "expired": LicenseSerializer(stats["expired"], many=True).data,
         }
     )
+
+
+@api_view(["GET"])
+def check_license_no(request):
+    license_no = request.query_params.get("license_no", "").strip()
+    exclude_id = request.query_params.get("exclude_id")
+
+    if not license_no:
+        return Response({"exists": False})
+
+    qs = License.objects.filter(license_no=license_no)
+    if exclude_id:
+        qs = qs.exclude(pk=exclude_id)
+
+    if qs.exists():
+        existing = qs.first()
+        return Response({
+            "exists": True,
+            "license": {
+                "id": existing.id,
+                "name": existing.name,
+                "license_type": existing.license_type,
+                "license_type_display": existing.get_license_type_display(),
+                "owner_department": existing.owner_department,
+            },
+        })
+
+    return Response({"exists": False})

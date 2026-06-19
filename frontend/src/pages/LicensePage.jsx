@@ -1,5 +1,5 @@
-import { Plus, RefreshCw, Save } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Edit2, Plus, RefreshCw, Save, X, AlertCircle, CheckCircle } from 'lucide-react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 
 import { api } from '../api/client.js'
 import { licenseStatuses, licenseTypes } from '../api/options.js'
@@ -22,8 +22,11 @@ const initialForm = {
 
 export function LicensePage({ licenses, reload, notify }) {
   const [form, setForm] = useState(initialForm)
+  const [editingId, setEditingId] = useState(null)
   const [filters, setFilters] = useState({ search: '', status: '' })
   const [saving, setSaving] = useState(false)
+  const [duplicateCheck, setDuplicateCheck] = useState({ checking: false, exists: false, license: null })
+  const checkTimeoutRef = useRef(null)
 
   const filteredLicenses = useMemo(
     () =>
@@ -41,18 +44,94 @@ export function LicensePage({ licenses, reload, notify }) {
     [licenses, filters],
   )
 
-  const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }))
+  const setField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }))
+    if (field === 'license_no') {
+      checkDuplicate(value)
+    }
+  }
+
+  const checkDuplicate = async (licenseNo) => {
+    if (checkTimeoutRef.current) {
+      clearTimeout(checkTimeoutRef.current)
+    }
+    if (!licenseNo.trim()) {
+      setDuplicateCheck({ checking: false, exists: false, license: null })
+      return
+    }
+    setDuplicateCheck({ checking: true, exists: false, license: null })
+    checkTimeoutRef.current = setTimeout(async () => {
+      try {
+        const result = await api.checkLicenseNo(licenseNo, editingId)
+        setDuplicateCheck({ checking: false, exists: result.exists, license: result.license || null })
+      } catch {
+        setDuplicateCheck({ checking: false, exists: false, license: null })
+      }
+    }, 300)
+  }
+
+  useEffect(() => {
+    if (form.license_no) {
+      checkDuplicate(form.license_no)
+    }
+  }, [editingId])
+
+  const startEdit = (item) => {
+    setEditingId(item.id)
+    setForm({
+      name: item.name,
+      license_no: item.license_no,
+      license_type: item.license_type,
+      issuing_authority: item.issuing_authority,
+      owner_department: item.owner_department,
+      keeper: item.keeper || '',
+      issue_date: item.issue_date,
+      expiry_date: item.expiry_date,
+      reminder_days: item.reminder_days,
+      status: item.status,
+      notes: item.notes || '',
+    })
+    setDuplicateCheck({ checking: false, exists: false, license: null })
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setForm(initialForm)
+    setDuplicateCheck({ checking: false, exists: false, license: null })
+  }
 
   const submit = async (event) => {
     event.preventDefault()
+    if (duplicateCheck.exists) {
+      notify('证照编号已存在，请修改后再提交')
+      return
+    }
     setSaving(true)
     try {
-      await api.createLicense(form)
+      if (editingId) {
+        await api.updateLicense(editingId, form)
+        notify('证照已更新')
+      } else {
+        await api.createLicense(form)
+        notify('证照已录入')
+      }
       setForm(initialForm)
+      setEditingId(null)
+      setDuplicateCheck({ checking: false, exists: false, license: null })
       await reload()
-      notify('证照已录入')
     } catch (error) {
-      notify(error.message)
+      let message = error.message
+      try {
+        const parsed = JSON.parse(message)
+        if (parsed.license_no) {
+          message = parsed.license_no
+        } else if (parsed.detail) {
+          message = parsed.detail
+        }
+      } catch {
+        // keep original message
+      }
+      notify(message)
     } finally {
       setSaving(false)
     }
@@ -73,12 +152,43 @@ export function LicensePage({ licenses, reload, notify }) {
       <div className="content-grid form-and-table">
         <form className="panel form-panel" onSubmit={submit}>
           <div className="panel-title">
-            <Plus size={18} />
-            <h2>新增证照</h2>
+            {editingId ? <Edit2 size={18} /> : <Plus size={18} />}
+            <h2>{editingId ? '编辑证照' : '新增证照'}</h2>
+            {editingId && (
+              <button type="button" className="icon-button" onClick={cancelEdit} title="取消编辑">
+                <X size={16} />
+              </button>
+            )}
           </div>
           <div className="form-grid">
             <Field label="证照名称" value={form.name} onChange={(value) => setField('name', value)} required />
-            <Field label="证照编号" value={form.license_no} onChange={(value) => setField('license_no', value)} required />
+            <div className="field-wrap">
+              <Field
+                label="证照编号"
+                value={form.license_no}
+                onChange={(value) => setField('license_no', value)}
+                required
+                error={duplicateCheck.exists}
+              />
+              {duplicateCheck.checking && (
+                <div className="field-hint checking">正在校验...</div>
+              )}
+              {!duplicateCheck.checking && duplicateCheck.exists && duplicateCheck.license && (
+                <div className="field-hint error">
+                  <AlertCircle size={14} />
+                  <span>
+                    证照编号已存在，所属证照：「{duplicateCheck.license.name}」
+                    （{duplicateCheck.license.license_type_display} · {duplicateCheck.license.owner_department}）
+                  </span>
+                </div>
+              )}
+              {!duplicateCheck.checking && !duplicateCheck.exists && form.license_no && (
+                <div className="field-hint success">
+                  <CheckCircle size={14} />
+                  <span>证照编号可用</span>
+                </div>
+              )}
+            </div>
             <SelectField label="证照类型" value={form.license_type} options={licenseTypes} onChange={(value) => setField('license_type', value)} />
             <Field label="发证机关" value={form.issuing_authority} onChange={(value) => setField('issuing_authority', value)} required />
             <Field label="归属部门" value={form.owner_department} onChange={(value) => setField('owner_department', value)} required />
@@ -92,9 +202,9 @@ export function LicensePage({ licenses, reload, notify }) {
             <span>备注</span>
             <textarea value={form.notes} onChange={(event) => setField('notes', event.target.value)} />
           </label>
-          <button className="primary-button" disabled={saving} type="submit">
+          <button className="primary-button" disabled={saving || duplicateCheck.exists} type="submit">
             <Save size={17} />
-            <span>{saving ? '保存中' : '保存证照'}</span>
+            <span>{saving ? '保存中' : editingId ? '保存修改' : '保存证照'}</span>
           </button>
         </form>
 
@@ -117,9 +227,13 @@ export function LicensePage({ licenses, reload, notify }) {
                 <span>部门</span>
                 <span>到期</span>
                 <span>状态</span>
+                <span>操作</span>
               </div>
               {filteredLicenses.map((item) => (
-                <div className="table-row license-row" key={item.id}>
+                <div
+                  className={`table-row license-row ${editingId === item.id ? 'editing' : ''}`}
+                  key={item.id}
+                >
                   <div>
                     <strong>{item.name}</strong>
                     <span>{item.license_no}</span>
@@ -127,6 +241,16 @@ export function LicensePage({ licenses, reload, notify }) {
                   <span>{item.owner_department}</span>
                   <span>{item.expiry_date}</span>
                   <StatusBadge status={item.computed_status} />
+                  <span className="row-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => startEdit(item)}
+                      title="编辑"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -139,9 +263,9 @@ export function LicensePage({ licenses, reload, notify }) {
   )
 }
 
-function Field({ label, value, onChange, type = 'text', required = false }) {
+function Field({ label, value, onChange, type = 'text', required = false, error = false }) {
   return (
-    <label className="field">
+    <label className={`field ${error ? 'has-error' : ''}`}>
       <span>{label}</span>
       <input type={type} value={value} onChange={(event) => onChange(event.target.value)} required={required} />
     </label>
